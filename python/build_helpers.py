@@ -371,6 +371,12 @@ def get_json_package_info():
     return Package("json", "", get_json_archive().url, "JSON_INCLUDE_DIR", "", "JSON_SYSPATH")
 
 
+def get_llvm_archive_base_url(system_suffix):
+    if system_suffix == "anolis-loongarch64":
+        return "https://github.com/loong64/triton/releases/download/llvm-builds"
+    return "https://oaitriton.blob.core.windows.net/public/llvm-builds"
+
+
 def get_llvm_archive(system_suffix, llvm_info=None):
     if llvm_info is None:
         llvm_info_path = os.path.join(get_base_dir(), "cmake", "llvm-info.json")
@@ -379,7 +385,7 @@ def get_llvm_archive(system_suffix, llvm_info=None):
     rev = llvm_info["llvm_hash"][:8]
     build_number = llvm_info["build_number"]
     filename = f"llvm-{rev}-{system_suffix}-{build_number}.tar.gz"
-    return DependencyArchive(f"https://oaitriton.blob.core.windows.net/public/llvm-builds/{filename}",
+    return DependencyArchive(f"{get_llvm_archive_base_url(system_suffix)}/{filename}",
                              f"triton-llvm/{filename}", llvm_info["sha256sum"][system_suffix])
 
 
@@ -406,6 +412,8 @@ def get_llvm_system_suffix(helper_args: BuildHelperArgs):
             system_suffix = "almalinux-arm64"
         elif arch == "arm64":
             system_suffix = "ubuntu-arm64"
+        elif arch == "loongarch64":
+            system_suffix = "anolis-loongarch64"
         elif arch == "x64":
             vglibc = tuple(map(int, platform.libc_ver()[1].split(".")))
             vglibc = vglibc[0] * 100 + vglibc[1]
@@ -465,7 +473,7 @@ def get_amd_codegen_package_info(helper_args: BuildHelperArgs):
     build_number = amd_llvm_info["build_number"]
     name = f"amd-codegen-{revision}-{system_suffix}-{build_number}"
     archive = DependencyArchive(
-        f"https://oaitriton.blob.core.windows.net/public/llvm-builds/{name}.tar.gz",
+        f"{get_llvm_archive_base_url(system_suffix)}/{name}.tar.gz",
         f"triton-llvm/{name}.tar.gz",
         amd_llvm_info.get("sha256sum", {}).get(system_suffix),
     )
@@ -810,8 +818,10 @@ def get_nvidia_toolchain_packages():
     ]
 
 
-def download_and_copy_dependencies(helper_args: BuildHelperArgs):
+def download_and_copy_dependencies(helper_args: BuildHelperArgs, skip_nvidia_toolchain: bool = False):
     download_and_copy_amd_codegen(helper_args)
+    if skip_nvidia_toolchain:
+        return
 
     for package in get_nvidia_toolchain_packages():
         download_and_copy(
@@ -882,6 +892,7 @@ def main(argv=None):
         help="Download and copy NVIDIA toolchain dependencies",
     )
     add_common_args(download_parser)
+    download_parser.add_argument("--skip-nvidia-toolchain", action="store_true", help="Do not download NVIDIA runtime artifacts")
 
     write_vars_parser = subparsers.add_parser(
         "write_thirdparty_cmake_vars",
@@ -900,7 +911,7 @@ def main(argv=None):
     parsed_args = parser.parse_args(argv)
     helper_args = normalize_parsed_args(parsed_args)
     if parsed_args.command == "download_and_copy_dependencies":
-        download_and_copy_dependencies(helper_args)
+        download_and_copy_dependencies(helper_args, parsed_args.skip_nvidia_toolchain)
     elif parsed_args.command == "write_thirdparty_cmake_vars":
         write_thirdparty_cmake_vars(output=parsed_args.output, packages=parsed_args.packages, helper_args=helper_args)
     if os.path.exists(helper_args.archives_path) and not check_env_flag("TRITON_CACHE_DEPENDENCY_DOWNLOADS"):
