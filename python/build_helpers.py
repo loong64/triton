@@ -810,8 +810,10 @@ def get_nvidia_toolchain_packages():
     ]
 
 
-def download_and_copy_dependencies(helper_args: BuildHelperArgs):
+def download_and_copy_dependencies(helper_args: BuildHelperArgs, skip_nvidia_toolchain: bool = False):
     download_and_copy_amd_codegen(helper_args)
+    if skip_nvidia_toolchain:
+        return
 
     for package in get_nvidia_toolchain_packages():
         download_and_copy(
@@ -882,6 +884,7 @@ def main(argv=None):
         help="Download and copy NVIDIA toolchain dependencies",
     )
     add_common_args(download_parser)
+    download_parser.add_argument("--skip-nvidia-toolchain", action="store_true", help="Do not download NVIDIA runtime artifacts")
 
     write_vars_parser = subparsers.add_parser(
         "write_thirdparty_cmake_vars",
@@ -900,7 +903,7 @@ def main(argv=None):
     parsed_args = parser.parse_args(argv)
     helper_args = normalize_parsed_args(parsed_args)
     if parsed_args.command == "download_and_copy_dependencies":
-        download_and_copy_dependencies(helper_args)
+        download_and_copy_dependencies(helper_args, parsed_args.skip_nvidia_toolchain)
     elif parsed_args.command == "write_thirdparty_cmake_vars":
         write_thirdparty_cmake_vars(output=parsed_args.output, packages=parsed_args.packages, helper_args=helper_args)
     if os.path.exists(helper_args.archives_path) and not check_env_flag("TRITON_CACHE_DEPENDENCY_DOWNLOADS"):

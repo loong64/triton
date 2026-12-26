@@ -20,6 +20,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 option(TRITON_BUILD_PYTHON_MODULE "Build Python Triton bindings" OFF)
 option(TRITON_BUILD_PROTON "Build the Triton Proton profiler" ON)
+option(TRITON_DOWNLOAD_NVIDIA_TOOLCHAIN "Download NVIDIA runtime toolchain artifacts" ON)
 option(TRITON_BUILD_NVIDIA_GSAN_RUNTIME
        "Build the CUDA/NVPTX GSan device runtime for the NVIDIA backend" ON)
 option(TRITON_STABLE_ABI "Build with Python Stable ABI (abi3) for Python 3.12+" OFF)
@@ -155,11 +156,19 @@ if(TRITON_BUILD_PYTHON_MODULE)
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/nvidia-toolchain-version.json"
   )
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(TRITON_RUNTIME_DEPENDENCY_ARGS "")
+  if(NOT TRITON_DOWNLOAD_NVIDIA_TOOLCHAIN)
+    if(TRITON_BUILD_NVIDIA_GSAN_RUNTIME OR TRITON_BUILD_PROTON)
+      message(FATAL_ERROR "NVIDIA toolchain-free builds require TRITON_BUILD_NVIDIA_GSAN_RUNTIME=OFF and TRITON_BUILD_PROTON=OFF")
+    endif()
+    list(APPEND TRITON_RUNTIME_DEPENDENCY_ARGS --skip-nvidia-toolchain)
+  endif()
   execute_process(
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/python/build_helpers.py
             download_and_copy_dependencies
             ${TRITON_BUILD_HELPER_COMMON_ARGS}
+            ${TRITON_RUNTIME_DEPENDENCY_ARGS}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMAND_ERROR_IS_FATAL ANY
   )
